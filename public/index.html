@@ -1,0 +1,116 @@
+<!doctype html>
+<html lang="ro">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Session Panel</title>
+  <style>
+    :root { --bg:#0b0d13; --card:rgba(20,24,36,.78); --line:rgba(255,255,255,.12); --accent:#4ea8ff; --text:#eef2ff; --muted:#9aa4bf; }
+    *{box-sizing:border-box}
+    body{margin:0;min-height:100vh;display:grid;place-items:center;background:var(--bg);color:var(--text);font-family:Inter,system-ui,sans-serif;overflow:hidden}
+    canvas{position:fixed;inset:0;z-index:0}
+    .card{position:relative;z-index:1;width:min(440px,92vw);padding:28px;border-radius:18px;background:var(--card);border:1px solid var(--line);backdrop-filter:blur(14px);box-shadow:0 24px 80px rgba(0,0,0,.55)}
+    h1{margin:0 0 6px;font-size:22px}
+    p{margin:0 0 18px;color:var(--muted);font-size:14px}
+    input,button{width:100%;padding:12px 14px;border-radius:10px;border:1px solid var(--line);font-size:14px}
+    input{background:rgba(10,12,18,.75);color:var(--text);margin-bottom:12px;outline:none}
+    input:focus{border-color:var(--accent)}
+    button{background:linear-gradient(135deg,#3ea6ff,#7c5cff);color:#fff;font-weight:600;border:none;cursor:pointer}
+    button:hover{filter:brightness(1.08)}
+    .hidden{display:none}
+    .badge{display:inline-block;padding:4px 10px;border-radius:999px;background:rgba(78,168,255,.16);color:#9bd0ff;font-size:12px;margin-bottom:14px}
+    .log{margin-top:14px;font-size:13px;color:#b8f3d0;min-height:20px}
+  </style>
+</head>
+<body>
+  <canvas id="particles"></canvas>
+
+  <div class="card">
+    <div id="step-login">
+      <span class="badge">LOCALHOST • SESSION AUTH</span>
+      <h1>Conectare</h1>
+      <p>Introdu Session ID-ul pentru a debloca configurarea grupului.</p>
+      <input id="sessionInput" type="password" placeholder="Session ID" autocomplete="off" />
+      <button id="loginBtn">Continuă</button>
+      <div class="log" id="loginMsg"></div>
+    </div>
+
+    <div id="step-group" class="hidden">
+      <span class="badge" id="fpBadge">Sesiune activă</span>
+      <h1>Alege grupul</h1>
+      <p>Setează numele grupului țintă pentru sesiunea curentă.</p>
+      <input id="groupInput" type="text" placeholder="Ex: Squad Principal" />
+      <button id="saveGroupBtn">Salvează grupul</button>
+      <div class="log" id="groupMsg"></div>
+    </div>
+  </div>
+
+  <script>
+    const canvas = document.getElementById('particles');
+    const ctx = canvas.getContext('2d');
+    let pts = [];
+    const resize = () => { canvas.width = innerWidth; canvas.height = innerHeight; };
+    addEventListener('resize', resize); resize();
+
+    for (let i = 0; i < 85; i++) {
+      pts.push({
+        x: Math.random() * canvas.width,
+        y: Math.random() * canvas.height,
+        vx: (Math.random() - .5) * .7,
+        vy: (Math.random() - .5) * .7,
+        r: Math.random() * 2 + 1
+      });
+    }
+
+    (function draw() {
+      ctx.clearRect(0, 0, canvas.width, canvas.height);
+      for (let i = 0; i < pts.length; i++) {
+        const p = pts[i];
+        p.x += p.vx; p.y += p.vy;
+        if (p.x < 0 || p.x > canvas.width) p.vx *= -1;
+        if (p.y < 0 || p.y > canvas.height) p.vy *= -1;
+        ctx.fillStyle = 'rgba(130,190,255,.65)';
+        ctx.beginPath(); ctx.arc(p.x, p.y, p.r, 0, Math.PI * 2); ctx.fill();
+        for (let j = i + 1; j < pts.length; j++) {
+          const q = pts[j], d = Math.hypot(p.x - q.x, p.y - q.y);
+          if (d < 120) {
+            ctx.strokeStyle = `rgba(124,92,255,${(1 - d / 120) * .25})`;
+            ctx.beginPath(); ctx.moveTo(p.x, p.y); ctx.lineTo(q.x, q.y); ctx.stroke();
+          }
+        }
+      }
+      requestAnimationFrame(draw);
+    })();
+
+    let panelToken = null;
+    const loginMsg = document.getElementById('loginMsg');
+    const groupMsg = document.getElementById('groupMsg');
+
+    document.getElementById('loginBtn').onclick = async () => {
+      const sessionId = document.getElementById('sessionInput').value;
+      const res = await fetch('/api/login', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ sessionId })
+      });
+      const data = await res.json();
+      if (!data.ok) return (loginMsg.textContent = data.error);
+      panelToken = data.token;
+      document.getElementById('fpBadge').textContent = `Sesiune #${data.fingerprint}`;
+      document.getElementById('step-login').classList.add('hidden');
+      document.getElementById('step-group').classList.remove('hidden');
+    };
+
+    document.getElementById('saveGroupBtn').onclick = async () => {
+      const groupName = document.getElementById('groupInput').value;
+      const res = await fetch('/api/group', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'x-panel-token': panelToken },
+        body: JSON.stringify({ groupName })
+      });
+      const data = await res.json();
+      groupMsg.textContent = data.ok ? `Grup activ: ${data.groupName}` : data.error;
+    };
+  </script>
+</body>
+</html>
